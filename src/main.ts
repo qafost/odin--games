@@ -1,6 +1,7 @@
 import './style.css';
 import { ocrImage, sendChat, checkHealth } from './api';
 import { el, mustGet } from './dom';
+import { loadSettings, saveSettings, clearSettings, isConfigured, DEFAULTS, type Provider } from './settings';
 
 // ─────────────────────────────────────────────
 //  هيكل الصفحة
@@ -15,7 +16,7 @@ root.innerHTML = `
         <div class="space-y-6 text-right">
           <h1 class="text-4xl sm:text-5xl font-extrabold text-white leading-tight">منصة المدرب الذكي</h1>
           <p class="text-lg text-slate-300 leading-relaxed">
-            دردشة ذكاء اصطناعي باللغة العربية، مع رفع صور واستخراج النص منها (OCR) وتحليلها فورًا عبر موديل Ollama يعمل على جهازك.
+            دردشة ذكاء اصطناعي باللغة العربية، مع رفع صور واستخراج النص منها (OCR) وتحليلها فورًا بالموديل والمفتاح اللي تحطهم أنت في الإعدادات. كل بياناتك تفضل في متصفحك.
           </p>
           <div class="flex flex-wrap gap-3">
             <button id="go-chat" class="rounded-full bg-amber-400 px-6 py-3 font-semibold text-slate-950 transition hover:bg-amber-300">
@@ -25,6 +26,7 @@ root.innerHTML = `
               أو ارفع صورة للتحليل
             </label>
             <input id="file-landing" type="file" accept="image/*" class="hidden" />
+            <button id="open-settings-landing" class="rounded-full border border-white/15 px-6 py-3 text-sm text-slate-200 transition hover:bg-white/5">⚙ الإعدادات</button>
           </div>
         </div>
         <div class="hidden lg:flex items-center justify-center">
@@ -53,6 +55,7 @@ root.innerHTML = `
             <h2 class="text-xl font-semibold text-white">دردشة المدرب</h2>
             <div class="flex items-center gap-2">
               <span id="health" class="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300">…</span>
+              <button id="open-settings" class="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300 transition hover:bg-slate-700">⚙ الإعدادات</button>
               <button id="clear-chat" class="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300 transition hover:bg-slate-700">مسح</button>
             </div>
           </div>
@@ -92,6 +95,37 @@ root.innerHTML = `
         </aside>
       </div>
     </section>
+    <!-- نافذة الإعدادات -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+      <div class="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/10 bg-slate-900 p-6 text-right">
+        <h2 class="mb-1 text-xl font-semibold text-white">إعدادات الموديل</h2>
+        <p class="mb-4 text-xs leading-relaxed text-slate-400">بتتحفظ في متصفحك بس (localStorage) وبتتبعت مباشرة للمزود اللي تختاره. مفيش سيرفر وسيط خاص بالموقع.</p>
+        <div class="space-y-3 text-sm">
+          <label class="block"><span class="mb-1 block text-slate-300">نوع الواجهة</span>
+            <select id="s-provider" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100">
+              <option value="ollama">Ollama (واجهة /api/chat)</option>
+              <option value="openai">متوافق مع OpenAI (/chat/completions)</option>
+            </select></label>
+          <label class="block"><span class="mb-1 block text-slate-300">الرابط (Endpoint)</span>
+            <input id="s-base" dir="ltr" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100" placeholder="http://localhost:11434" /></label>
+          <label class="block"><span class="mb-1 block text-slate-300">مفتاح API (اختياري للمحلي)</span>
+            <input id="s-key" type="password" dir="ltr" autocomplete="off" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100" /></label>
+          <label class="block"><span class="mb-1 block text-slate-300">اسم الموديل</span>
+            <input id="s-model" dir="ltr" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100" placeholder="llama3.2" /></label>
+          <label class="block"><span class="mb-1 block text-slate-300">رابط بروكسي (اختياري)</span>
+            <input id="s-proxy" dir="ltr" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100" placeholder="https://odin-proxy.اسمك.workers.dev/" /></label>
+          <div class="rounded-xl bg-slate-950/80 p-3 text-xs leading-relaxed text-slate-400">
+            <b class="text-slate-200">Ollama المحلي:</b> شغّله بالسماح لموقعك: <code dir="ltr">OLLAMA_ORIGINS=* ollama serve</code> (أو حدد رابط الموقع بدل *).<br />
+            <b class="text-slate-200">Ollama السحابي (ollama.com):</b> مش بيسمح باتصال المتصفح المباشر (CORS)، فاستخدم بروكسي يمرّر الطلب (انسخ رابط الـWorker بتاعك هنا، والشرح في README)، أو مزودًا متوافقًا مع OpenAI وبيدعم CORS.
+          </div>
+        </div>
+        <div class="mt-5 flex flex-wrap gap-2">
+          <button id="s-save" class="rounded-full bg-amber-400 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-300">حفظ</button>
+          <button id="s-cancel" class="rounded-full bg-slate-800 px-5 py-2 text-sm text-slate-200 hover:bg-slate-700">إغلاق</button>
+          <button id="s-reset" class="mr-auto rounded-full bg-red-500/15 px-4 py-2 text-xs text-red-300 hover:bg-red-500/25">مسح بياناتي</button>
+        </div>
+      </div>
+    </div>
   </div>
 `;
 
@@ -107,6 +141,58 @@ const fileInput = mustGet<HTMLInputElement>('file-input');
 const fileLanding = mustGet<HTMLInputElement>('file-landing');
 const statusBox = mustGet<HTMLDivElement>('status');
 const healthBadge = mustGet<HTMLSpanElement>('health');
+
+// ─────────────────────────────────────────────
+//  الإعدادات
+// ─────────────────────────────────────────────
+const modal = mustGet<HTMLDivElement>('settings-modal');
+const fProvider = mustGet<HTMLSelectElement>('s-provider');
+const fBase = mustGet<HTMLInputElement>('s-base');
+const fKey = mustGet<HTMLInputElement>('s-key');
+const fModel = mustGet<HTMLInputElement>('s-model');
+const fProxy = mustGet<HTMLInputElement>('s-proxy');
+
+function fillForm(s = loadSettings()) {
+  fProvider.value = s.provider;
+  fBase.value = s.baseUrl;
+  fKey.value = s.apiKey;
+  fModel.value = s.model;
+  fProxy.value = s.proxyUrl;
+}
+function openSettings() {
+  fillForm();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+function closeSettings() {
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+mustGet('open-settings').addEventListener('click', openSettings);
+mustGet('open-settings-landing').addEventListener('click', openSettings);
+mustGet('s-cancel').addEventListener('click', closeSettings);
+mustGet('s-save').addEventListener('click', () => {
+  saveSettings({
+    provider: fProvider.value as Provider,
+    baseUrl: fBase.value.trim() || DEFAULTS.baseUrl,
+    apiKey: fKey.value.trim(),
+    model: fModel.value.trim() || DEFAULTS.model,
+    proxyUrl: fProxy.value.trim(),
+  });
+  closeSettings();
+  setStatus('تم حفظ الإعدادات');
+  void refreshHealth();
+});
+mustGet('s-reset').addEventListener('click', () => {
+  clearSettings();
+  fillForm(DEFAULTS);
+  setStatus('تم مسح الإعدادات من المتصفح');
+  void refreshHealth();
+});
+fProvider.addEventListener('change', () => {
+  if (fProvider.value === 'openai' && fBase.value.includes('11434')) fBase.value = 'https://api.openai.com/v1';
+  if (fProvider.value === 'ollama' && fBase.value.includes('openai.com')) fBase.value = DEFAULTS.baseUrl;
+});
 
 // ─────────────────────────────────────────────
 //  أدوات عرض الرسائل
@@ -256,9 +342,13 @@ fileLanding.addEventListener('change', () => {
 //  فحص حالة Ollama عند الفتح
 // ─────────────────────────────────────────────
 async function refreshHealth() {
+  if (!isConfigured(loadSettings())) {
+    healthBadge.textContent = 'اضبط الإعدادات';
+    return;
+  }
   const health = await checkHealth();
   if (!health.ok) {
-    healthBadge.textContent = 'Ollama غير متصل';
+    healthBadge.textContent = 'غير متصل (افتح الإعدادات)';
     healthBadge.className = 'rounded-full bg-red-500/15 px-3 py-1 text-xs text-red-300';
   } else if (health.available === false) {
     healthBadge.textContent = `الموديل ${health.model} غير مثبت`;
