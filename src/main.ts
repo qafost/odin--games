@@ -1,165 +1,273 @@
+import './style.css';
+import { ocrImage, sendChat, checkHealth } from './api';
+import { el, mustGet } from './dom';
 
-import "./style.css";
-
-const root = document.getElementById('root');
-if (!root) throw new Error('Root element not found');
-
+// ─────────────────────────────────────────────
+//  هيكل الصفحة
+// ─────────────────────────────────────────────
+const root = mustGet<HTMLDivElement>('root');
 root.innerHTML = `
   <div class="min-h-screen flex flex-col">
-    <!-- Landing page -->
-    <div id="landing" class="min-h-screen flex items-center justify-center p-6">
-      <div class="w-full max-w-5xl grid gap-8 lg:grid-cols-2 items-center">
-        <div class="text-right space-y-6">
-          <h1 class="text-5xl font-extrabold text-white">منصة المدرب الذكي</h1>
-          <p class="text-lg text-slate-300">حل متكامل لتحليل حسابات الألعاب باستخدام OCR وموديل عبر Ollama. سهل، سريع، وباللغة العربية.</p>
-          <div class="flex gap-3">
-            <button id="go-chat" class="rounded-full bg-amber-400 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-300">جرب الدردشة الآن</button>
-            <a href="#features" class="rounded-full border border-white/10 px-6 py-3 text-sm text-slate-200">المميزات</a>
+
+    <!-- صفحة الهبوط -->
+    <section id="landing" class="min-h-screen flex items-center justify-center p-6">
+      <div class="w-full max-w-5xl grid gap-10 lg:grid-cols-2 items-center">
+        <div class="space-y-6 text-right">
+          <h1 class="text-4xl sm:text-5xl font-extrabold text-white leading-tight">منصة المدرب الذكي</h1>
+          <p class="text-lg text-slate-300 leading-relaxed">
+            دردشة ذكاء اصطناعي باللغة العربية، مع رفع صور واستخراج النص منها (OCR) وتحليلها فورًا عبر موديل Ollama يعمل على جهازك.
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <button id="go-chat" class="rounded-full bg-amber-400 px-6 py-3 font-semibold text-slate-950 transition hover:bg-amber-300">
+              جرّب الدردشة الآن
+            </button>
+            <label for="file-landing" class="cursor-pointer rounded-full border border-white/15 px-6 py-3 text-sm text-slate-200 transition hover:bg-white/5">
+              أو ارفع صورة للتحليل
+            </label>
+            <input id="file-landing" type="file" accept="image/*" class="hidden" />
           </div>
         </div>
-        <div class="flex items-center justify-center">
-          <div class="w-full max-w-md rounded-3xl bg-slate-900/90 p-6 shadow-lg">
-            <h3 class="text-white text-xl font-semibold text-center">ابدأ الآن</h3>
-            <p class="text-slate-300 text-sm mt-2 text-center">قم بتجربة رفع صورة أو الدخول إلى صفحة الدردشة للحصول على تحليل فوري.</p>
-            <div class="mt-6">
-              <label class="block text-sm text-slate-200">ارفع صورة حساب (تجريبي)</label>
-              <input id="file-landing" type="file" accept="image/*" class="mt-3 w-full rounded-xl bg-slate-950/90 p-3 text-slate-100" />
-              <button id="analyze-landing" class="mt-4 w-full rounded-full bg-violet-500 px-4 py-3 text-white font-semibold">حلّل الصورة</button>
+        <div class="hidden lg:flex items-center justify-center">
+          <div class="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl">
+            <div class="space-y-3">
+              <div class="w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-slate-800 px-4 py-3 text-sm text-slate-200">
+                أهلاً! اكتب سؤالك أو ارفع صورة وسأستخرج نصها وأحللها لك.
+              </div>
+              <div class="mr-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-amber-400/90 px-4 py-3 text-sm font-medium text-slate-950">
+                حلّل لي هذه الصورة
+              </div>
+              <div class="w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-slate-800 px-4 py-3 text-sm text-slate-200">
+                النص المستخرج: المستوى 42، العملات 12,500 … إليك نقاط القوة والضعف وخطوات التحسين.
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Chat app -->
-    <div id="app" class="hidden min-h-screen">
-      <div class="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-        <div class="rounded-3xl bg-slate-900/90 p-6 flex flex-col h-[80vh]">
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="text-xl font-semibold">دردشة المدرب</h2>
-            <div class="flex gap-2">
-              <button id="clear-chat" class="px-3 py-1 rounded-md bg-slate-800 text-slate-300">مسح</button>
-              <span class="px-3 py-1 rounded-md bg-amber-400 text-slate-950">موديل: Ollama</span>
+    <!-- صفحة الدردشة -->
+    <section id="app" class="hidden min-h-screen">
+      <div class="mx-auto grid max-w-7xl grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_300px]">
+        <div class="flex h-[92vh] flex-col rounded-3xl border border-white/10 bg-slate-900/80 p-4 sm:p-6">
+          <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-xl font-semibold text-white">دردشة المدرب</h2>
+            <div class="flex items-center gap-2">
+              <span id="health" class="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300">…</span>
+              <button id="clear-chat" class="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300 transition hover:bg-slate-700">مسح</button>
             </div>
           </div>
 
-          <div id="messages" class="flex-1 overflow-auto space-y-4 p-3 rounded-xl bg-slate-950/80">
-            <div class="text-slate-300">مرحبًا! ارفع صورة الحساب أو اكتب سؤالك بالأسفل.</div>
-          </div>
+          <div id="messages" class="flex-1 space-y-3 overflow-y-auto rounded-2xl bg-slate-950/70 p-4"></div>
 
-          <div class="mt-4 flex items-center gap-3">
-            <input id="chat-input" class="flex-1 rounded-3xl bg-slate-950/90 px-4 py-3" placeholder="اكتب سؤالك هنا..." />
+          <div class="mt-4 flex items-center gap-2">
             <input id="file-input" type="file" accept="image/*" class="hidden" />
-            <label for="file-input" class="inline-flex items-center gap-2 rounded-full bg-slate-800 px-4 py-3 cursor-pointer">رفع صورة</label>
-            <button id="send-btn" class="rounded-full bg-violet-500 px-5 py-3 text-white">أرسل</button>
+            <label for="file-input" title="رفع صورة"
+              class="cursor-pointer rounded-full bg-slate-800 px-4 py-3 text-sm text-slate-200 transition hover:bg-slate-700">
+              صورة
+            </label>
+            <input id="chat-input"
+              class="min-w-0 flex-1 rounded-full border border-white/10 bg-slate-950/90 px-4 py-3 text-slate-100 outline-none focus:border-amber-400/60"
+              placeholder="اكتب سؤالك هنا..." />
+            <button id="send-btn"
+              class="rounded-full bg-violet-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-400 disabled:opacity-50">
+              أرسل
+            </button>
           </div>
         </div>
 
-        <aside class="rounded-3xl bg-slate-900/90 p-4 h-[80vh]">
-          <h3 class="text-lg font-semibold text-white mb-3">مهام سريعة</h3>
-          <div id="tasks" class="space-y-3 text-slate-300">
-            <button class="task-item w-full text-right rounded-md border border-white/6 p-3 hover:bg-slate-800">تحليل السرعة</button>
-            <button class="task-item w-full text-right rounded-md border border-white/6 p-3 hover:bg-slate-800">اقتراح معدات</button>
-            <button class="task-item w-full text-right rounded-md border border-white/6 p-3 hover:bg-slate-800">خريطة ترقية</button>
+        <aside class="hidden h-[92vh] flex-col rounded-3xl border border-white/10 bg-slate-900/80 p-4 lg:flex">
+          <h3 class="mb-3 text-lg font-semibold text-white">مهام سريعة</h3>
+          <div id="tasks" class="space-y-3">
+            <button data-prompt="حلّل حساب لاعب متوسط المستوى واذكر نقاط القوة والضعف باختصار."
+              class="task-item w-full rounded-xl border border-white/10 p-3 text-right text-sm text-slate-200 transition hover:bg-slate-800">تحليل حساب</button>
+            <button data-prompt="اقترح أفضل مجموعة عتاد للاعب مبتدئ مع شرح سبب كل اختيار باختصار."
+              class="task-item w-full rounded-xl border border-white/10 p-3 text-right text-sm text-slate-200 transition hover:bg-slate-800">اقتراح معدات</button>
+            <button data-prompt="ضع خطة ترقية أسبوعية بسيطة لرفع مستوى الحساب بسرعة."
+              class="task-item w-full rounded-xl border border-white/10 p-3 text-right text-sm text-slate-200 transition hover:bg-slate-800">خطة ترقية</button>
           </div>
-          <div class="mt-6">
+          <div class="mt-auto pt-6">
             <h4 class="text-sm text-slate-400">الحالة</h4>
-            <div id="status" class="mt-2 text-xs text-slate-300">جاهز</div>
+            <div id="status" class="mt-2 text-xs leading-relaxed text-slate-300">جاهز</div>
           </div>
         </aside>
       </div>
-    </div>
+    </section>
   </div>
 `;
 
-const goChat = document.getElementById('go-chat') as HTMLButtonElement | null;
-const analyzeLanding = document.getElementById('analyze-landing') as HTMLButtonElement | null;
-const fileLanding = document.getElementById('file-landing') as HTMLInputElement | null;
-const messages = document.getElementById('messages') as HTMLDivElement | null;
-const chatInput = document.getElementById('chat-input') as HTMLInputElement | null;
-const sendBtn = document.getElementById('send-btn') as HTMLButtonElement | null;
-const fileInput = document.getElementById('file-input') as HTMLInputElement | null;
-const tasks = document.getElementById('tasks') as HTMLDivElement | null;
-const status = document.getElementById('status') as HTMLDivElement | null;
-const clearChat = document.getElementById('clear-chat') as HTMLButtonElement | null;
+// ─────────────────────────────────────────────
+//  عناصر الواجهة
+// ─────────────────────────────────────────────
+const landing = mustGet<HTMLElement>('landing');
+const app = mustGet<HTMLElement>('app');
+const messages = mustGet<HTMLDivElement>('messages');
+const chatInput = mustGet<HTMLInputElement>('chat-input');
+const sendBtn = mustGet<HTMLButtonElement>('send-btn');
+const fileInput = mustGet<HTMLInputElement>('file-input');
+const fileLanding = mustGet<HTMLInputElement>('file-landing');
+const statusBox = mustGet<HTMLDivElement>('status');
+const healthBadge = mustGet<HTMLSpanElement>('health');
 
-function appendMessage(content: string, role: 'user' | 'assistant' = 'assistant') {
-  if (!messages) return;
-  const el = document.createElement('div');
-  el.className = role === 'user' ? 'text-right text-amber-200' : 'text-left text-slate-200';
-  el.innerHTML = content;
-  messages.appendChild(el);
+// ─────────────────────────────────────────────
+//  أدوات عرض الرسائل
+// ─────────────────────────────────────────────
+function setStatus(text: string) {
+  statusBox.textContent = text;
+}
+
+function addBubble(text: string, from: 'user' | 'ai'): HTMLDivElement {
+  const bubble = el(
+    'div',
+    from === 'user'
+      ? 'mr-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-amber-400/90 px-4 py-3 text-sm font-medium text-slate-950'
+      : 'w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-slate-800 px-4 py-3 text-sm leading-relaxed text-slate-200',
+    text,
+  );
+  messages.appendChild(bubble);
+  messages.scrollTop = messages.scrollHeight;
+  return bubble;
+}
+
+function addImageBubble(dataUrl: string) {
+  const wrap = el('div', 'mr-auto w-fit max-w-[85%]');
+  const img = el('img', 'max-h-64 rounded-2xl border border-white/10') as HTMLImageElement;
+  img.src = dataUrl;
+  img.alt = 'الصورة المرفوعة';
+  wrap.appendChild(img);
+  messages.appendChild(wrap);
   messages.scrollTop = messages.scrollHeight;
 }
 
-function setStatus(text: string) {
-  if (!status) return;
-  status.textContent = text;
+function greet() {
+  addBubble('أهلاً! اكتب سؤالك بالأسفل، أو ارفع صورة وسأستخرج نصها وأحلله لك.', 'ai');
 }
 
-goChat?.addEventListener('click', () => {
-  const landing = document.getElementById('landing');
-  const app = document.getElementById('app');
-  if (landing) landing.classList.add('hidden');
-  if (app) app.classList.remove('hidden');
-});
-
-analyzeLanding?.addEventListener('click', async () => {
-  const file = fileLanding?.files?.[0];
-  if (!file) { alert('الرجاء اختيار صورة'); return; }
-  setStatus('جارٍ استخراج النص (OCR)...');
-  appendMessage('<strong>أنت:</strong> أرفقت صورة للتحليل', 'user');
-  await analyzeAndSend(file);
-});
-
-fileInput?.addEventListener('change', async () => {
-  const f = fileInput.files?.[0];
-  if (!f) return;
-  appendMessage('<strong>أنت:</strong> أرفقت صورة للتحليل', 'user');
-  setStatus('جارٍ إرسال الصورة إلى OCR...');
-  await analyzeAndSend(f);
-});
-
-tasks?.addEventListener('click', (e) => {
-  const btn = (e.target as HTMLElement).closest('.task-item') as HTMLButtonElement | null;
-  if (!btn) return;
-  const t = btn.textContent?.trim() || 'مهمة';
-  appendMessage(`<strong>أنت: طلبت مهمة:</strong> ${t}`, 'user');
-  setStatus(`تنفيذ: ${t}`);
-  let prompt = '';
-  if (t.includes('السرعة')) prompt = 'اقترح خطة لزيادة السرعة في اللعبة بناءً على حساب نموذجي.';
-  else if (t.includes('معدات')) prompt = 'ما هي أفضل مجموعة عتاد لبناء قوي للاعب مبتدئ؟';
-  else if (t.includes('ترقية')) prompt = 'اقترح خريطة ترقية أسبوعية لرفع مستوى الحساب.';
-  sendPrompt(prompt);
-});
-
-clearChat?.addEventListener('click', () => { if (!messages) return; messages.innerHTML = ''; appendMessage('تم مسح الدردشة. ارفع صورة أو اكتب سؤالك لبدء.', 'assistant'); });
-
-sendBtn?.addEventListener('click', async () => { if (!chatInput) return; const val = chatInput.value.trim(); if (!val) return; appendMessage(`<strong>أنت:</strong> ${val}`, 'user'); chatInput.value = ''; setStatus('جارٍ إرسال السؤال إلى AI...'); sendPrompt(val); });
-
-async function analyzeAndSend(file: File) {
-  const b64 = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file); });
-  try {
-    const resp = await fetch('/api/ocr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: b64 }) });
-    const data = await resp.json(); const extracted = data.text || '';
-    appendMessage(`<strong>النص المستخرج:</strong><br>${extracted.replace(/\n/g, '<br>')}`, 'assistant');
-    const prompt = `هذا نص مستخرج من صورة حساب لعبة: ${extracted}
-قدم تحليلًا مختصرًا بالعربية: نقاط القوة، نقاط الضعف، ثلاث خطوات لتحسين الحساب.`;
-    sendPrompt(prompt);
-  } catch (err) { console.error(err); setStatus('فشل الاتصال بخادم OCR/AI'); appendMessage('<strong>المعلم:</strong> فشل تحليل الصورة. حاول مجدداً.', 'assistant'); }
+// ─────────────────────────────────────────────
+//  التنقل بين الصفحتين
+// ─────────────────────────────────────────────
+function showChat() {
+  landing.classList.add('hidden');
+  app.classList.remove('hidden');
+  chatInput.focus();
 }
 
-async function sendPrompt(prompt: string) {
-  appendMessage('<em>جاري معالجة طلبك...</em>', 'assistant');
+mustGet<HTMLButtonElement>('go-chat').addEventListener('click', showChat);
+
+// ─────────────────────────────────────────────
+//  منطق الدردشة
+// ─────────────────────────────────────────────
+let busy = false;
+
+async function ask(prompt: string) {
+  if (busy) return;
+  busy = true;
+  sendBtn.disabled = true;
+  const thinking = addBubble('…', 'ai');
+  setStatus('جارٍ انتظار رد الموديل...');
   try {
-    const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
-    const data = await res.json();
-    const text = data.text || data.result || JSON.stringify(data);
+    const { text } = await sendChat(prompt);
+    thinking.textContent = text || '(رد فارغ من الموديل)';
     setStatus('تم استلام الرد');
-    appendMessage(`<strong>الذكاء الاصطناعي:</strong><br>${text.replace(/\n/g, '<br>')}`, 'assistant');
   } catch (err) {
-    console.error(err);
-    setStatus('فشل الاتصال بخادم AI');
-    appendMessage('<strong>المعلم:</strong> فشل الحصول على رد من AI.', 'assistant');
+    thinking.textContent = `تعذر الحصول على رد: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`;
+    setStatus('فشل الاتصال بالموديل');
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    messages.scrollTop = messages.scrollHeight;
   }
 }
+
+function sendCurrentInput() {
+  const value = chatInput.value.trim();
+  if (!value) return;
+  chatInput.value = '';
+  addBubble(value, 'user');
+  void ask(value);
+}
+
+sendBtn.addEventListener('click', sendCurrentInput);
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendCurrentInput();
+});
+
+mustGet<HTMLButtonElement>('clear-chat').addEventListener('click', () => {
+  messages.innerHTML = '';
+  greet();
+});
+
+mustGet<HTMLDivElement>('tasks').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.task-item');
+  const prompt = btn?.dataset.prompt;
+  if (!prompt) return;
+  addBubble(btn.textContent?.trim() || prompt, 'user');
+  void ask(prompt);
+});
+
+// ─────────────────────────────────────────────
+//  رفع الصور + OCR
+// ─────────────────────────────────────────────
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleImage(file: File) {
+  showChat();
+  const dataUrl = await readAsDataUrl(file);
+  addImageBubble(dataUrl);
+  setStatus('جارٍ استخراج النص من الصورة (OCR)...');
+  const progress = addBubble('جارٍ استخراج النص من الصورة…', 'ai');
+  try {
+    const { text } = await ocrImage(dataUrl);
+    if (!text) {
+      progress.textContent = 'لم أستطع قراءة نص واضح في هذه الصورة. جرّب صورة أوضح.';
+      setStatus('لم يُستخرج نص');
+      return;
+    }
+    progress.textContent = `النص المستخرج من الصورة:\n${text}`;
+    setStatus('تم استخراج النص، جارٍ التحليل...');
+    await ask(
+      `هذا نص مستخرج من صورة:\n${text}\n\nقدّم تحليلًا مختصرًا بالعربية: أهم ما في النص، وثلاث خطوات عملية بناءً عليه.`,
+    );
+  } catch (err) {
+    progress.textContent = `فشل تحليل الصورة: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`;
+    setStatus('فشل تحليل الصورة');
+  }
+}
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files?.[0];
+  fileInput.value = '';
+  if (file) void handleImage(file);
+});
+
+fileLanding.addEventListener('change', () => {
+  const file = fileLanding.files?.[0];
+  fileLanding.value = '';
+  if (file) void handleImage(file);
+});
+
+// ─────────────────────────────────────────────
+//  فحص حالة Ollama عند الفتح
+// ─────────────────────────────────────────────
+async function refreshHealth() {
+  const health = await checkHealth();
+  if (!health.ok) {
+    healthBadge.textContent = 'Ollama غير متصل';
+    healthBadge.className = 'rounded-full bg-red-500/15 px-3 py-1 text-xs text-red-300';
+  } else if (health.available === false) {
+    healthBadge.textContent = `الموديل ${health.model} غير مثبت`;
+    healthBadge.className = 'rounded-full bg-amber-400/15 px-3 py-1 text-xs text-amber-300';
+  } else {
+    healthBadge.textContent = `متصل: ${health.model}`;
+    healthBadge.className = 'rounded-full bg-emerald-400/15 px-3 py-1 text-xs text-emerald-300';
+  }
+}
+
+greet();
+void refreshHealth();
