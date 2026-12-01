@@ -1,7 +1,7 @@
 import './style.css';
 import { ocrImage, sendChat, checkHealth } from './api';
 import { el, mustGet } from './dom';
-import { loadSettings, saveSettings, clearSettings, isConfigured, DEFAULTS, type Provider } from './settings';
+import { loadSettings, saveSettings, clearSettings, isConfigured, DEFAULTS, PRESETS, type Provider } from './settings';
 
 // ─────────────────────────────────────────────
 //  هيكل الصفحة
@@ -101,6 +101,16 @@ root.innerHTML = `
         <h2 class="mb-1 text-xl font-semibold text-white">إعدادات الموديل</h2>
         <p class="mb-4 text-xs leading-relaxed text-slate-400">بتتحفظ في متصفحك بس (localStorage) وبتتبعت مباشرة للمزود اللي تختاره. مفيش سيرفر وسيط خاص بالموقع.</p>
         <div class="space-y-3 text-sm">
+          <label class="block"><span class="mb-1 block text-slate-300">اختيار سريع</span>
+            <select id="s-preset" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100">
+              <option value="">يدوي…</option>
+              <option value="groq">Groq (مجاني وسريع)</option>
+              <option value="gemini">Google Gemini (مجاني)</option>
+              <option value="openrouter">OpenRouter (مجاني)</option>
+              <option value="ollama-cloud">Ollama السحابي (يحتاج بروكسي)</option>
+              <option value="ollama-local">Ollama على جهازك</option>
+            </select></label>
+          <p id="s-preset-hint" class="hidden rounded-xl bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-200"></p>
           <label class="block"><span class="mb-1 block text-slate-300">نوع الواجهة</span>
             <select id="s-provider" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-100">
               <option value="ollama">Ollama (واجهة /api/chat)</option>
@@ -151,6 +161,21 @@ const fBase = mustGet<HTMLInputElement>('s-base');
 const fKey = mustGet<HTMLInputElement>('s-key');
 const fModel = mustGet<HTMLInputElement>('s-model');
 const fProxy = mustGet<HTMLInputElement>('s-proxy');
+const fPreset = mustGet<HTMLSelectElement>('s-preset');
+const fPresetHint = mustGet<HTMLParagraphElement>('s-preset-hint');
+
+fPreset.addEventListener('change', () => {
+  const p = PRESETS.find((x) => x.id === fPreset.value);
+  if (!p) {
+    fPresetHint.classList.add('hidden');
+    return;
+  }
+  fProvider.value = p.provider;
+  fBase.value = p.baseUrl;
+  if (p.model) fModel.value = p.model;
+  fPresetHint.textContent = p.hint;
+  fPresetHint.classList.remove('hidden');
+});
 
 function fillForm(s = loadSettings()) {
   fProvider.value = s.provider;
